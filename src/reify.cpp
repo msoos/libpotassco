@@ -31,6 +31,7 @@
 #include <ostream>
 #include <ranges>
 #include <tuple>
+#include <vector>
 
 namespace Potassco {
 namespace {
@@ -227,7 +228,21 @@ auto Reifier::theoryElementTuple(IdSpan args) -> size_t {
 auto Reifier::litTuple(LitSpan args) -> size_t { return stepData_->addTuple(*this, stepData_->litTuples, args); }
 
 auto Reifier::weightLitTuple(WeightLitSpan args) -> size_t {
-    return stepData_->addTuple(*this, stepData_->weightLitTuples, args);
+    // A literal occurring more than once counts with its summed weight, whereas canonicalizing the tuple
+    // would drop exact duplicates.
+    std::vector<WeightLit> merged(args.begin(), args.end());
+    std::ranges::sort(merged, {}, &WeightLit::lit);
+    auto out = merged.begin();
+    for (auto it = merged.begin(); it != merged.end(); ++it) {
+        if (out != merged.begin() && std::prev(out)->lit == it->lit) {
+            std::prev(out)->weight += it->weight;
+        }
+        else {
+            *out++ = *it;
+        }
+    }
+    merged.erase(out, merged.end());
+    return stepData_->addTuple(*this, stepData_->weightLitTuples, WeightLitSpan{merged});
 }
 
 auto Reifier::atomTuple(AtomSpan args) -> size_t { return stepData_->addTuple(*this, stepData_->atomTuples, args); }
